@@ -6,7 +6,7 @@
 
 ## Основные возможности
 
-- Интеграция с Twitch IRC через награды канала (Channel Points)
+- Интеграция с Twitch IRC через баллы канала (Channel Points)
 - Синтез речи на основе XTTS v2
 - Поддержка русского языка
 - Использование собственных голосовых датасетов (.wav файлы)
@@ -33,8 +33,6 @@ cd ChatTwitchTTS
 ```bash
 python -m venv .venv
 .venv\Scripts\activate  # Windows
-# или
-source .venv/bin/activate  # Linux/macOS
 ```
 
 ### 3. Установка зависимостей
