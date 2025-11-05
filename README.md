@@ -24,7 +24,7 @@
 ### 1. Клонирование репозитория
 
 ```bash
-git clone <repository-url>
+git clone kiraping1337/ChatTwitchTTS
 cd ChatTwitchTTS
 ```
 
