@@ -1,0 +1,30 @@
+# Конфиденциальные данные
+login.json
+
+# Виртуальные окружения
+.venv/
+.venv1/
+venv/
+ENV/
+env/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# PyCharm
+.idea/
+
+# Скачанные модели TTS
+*.pth
+*.pt
+
+# Логи
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
