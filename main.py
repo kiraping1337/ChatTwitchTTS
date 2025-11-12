@@ -12,11 +12,12 @@ import re
 import unicodedata
 import os
 import torch.nn.functional as F
-import irc.client
 import threading
 import queue
-import time
 import json
+import websockets
+import asyncio
+import requests
 
 torch.serialization.add_safe_globals([
     XttsConfig,
@@ -24,7 +25,7 @@ torch.serialization.add_safe_globals([
     BaseDatasetConfig,
     XttsArgs
 ])
-user_choice = input("через что идет обработка. 1-CPU 2-GPU:").strip()
+user_choice = input("Через что идет обработка. 1-CPU 2-GPU:").strip()
 if user_choice == "2":
     is_GPU = True
 elif user_choice == "1":
@@ -34,12 +35,13 @@ else:
 
 with open("login.json", "r", encoding="utf-8") as file:
     login = json.load(file)
-# Twitch
-USERNAME    = login["username"]
-OAUTH_TOKEN = "oauth:"+login["token"]
-CHANNEL     = "#"+login["channel"]
+#Twitch
+TWITCH_CLIENT_ID    = login["client_id"]
+TWITCH_OAUTH_TOKEN = login["token"]
+CHANNEL_ID     = login["broadcaster_id"]
 MY_REWARD_ID = login["reward_id"]
-speech_queue = queue.Queue(maxsize=2)
+
+speech_queue = queue.Queue()
 
 # манки-патч для обхода TorchCodec
 def _sf_load_audio(audiopath: str, load_sr: int):
@@ -213,7 +215,7 @@ print("Модель загружена")
 def text_to_speech (raw_text):
     text = preprocess_text(raw_text)
     if not text:
-        print("пропускаю")
+        print("Пропущено")
         return
     chunks = split_text_for_xtts(text)
     out_arrays = []
@@ -249,49 +251,115 @@ def speech_worker():
 speech_thread = threading.Thread(target=speech_worker, daemon=True)
 speech_thread.start()
 
-#обработчики Twitch IRC
-def on_connect(connection, event):
-    print("Подключено к серверу Twitch IRC")
-    connection.join(CHANNEL)
+#Twitch EventSub
+async def listen_eventsub():
+    uri = "wss://eventsub.wss.twitch.tv/ws"
+    
+    async with websockets.connect(uri) as ws:
+        print("Подключено к Twitch EventSub")
+        
+        while True:
+            try:
+                msg_str = await asyncio.wait_for(ws.recv(), timeout=60.0)
+                msg = json.loads(msg_str)
+                
+                metadata = msg.get("metadata", {})
+                msg_type = metadata.get("message_type")
 
-def on_join(connection, event):
-    print(f"Присоединился к каналу {CHANNEL}")
+                if msg_type == "session_welcome":
+                    session_id = msg["payload"]["session"]["id"]
+                    print(f"Session ID: {session_id}")
 
-def on_disconnect(connection, event):
-    print("Отключено. Переподключение через 5 сек...")
-    time.sleep(5)
-    main()
+                    token = TWITCH_OAUTH_TOKEN
+                    headers = {
+                        "Authorization": f"Bearer {token}",
+                        "Client-Id": TWITCH_CLIENT_ID,
+                        "Content-Type": "application/json"
+                    }
+                    subscription_data = {
+                        "type": "channel.channel_points_custom_reward_redemption.add",
+                        "version": "1",
+                        "condition": {
+                            "broadcaster_user_id": CHANNEL_ID
+                        },
+                        "transport": {
+                            "method": "websocket",
+                            "session_id": session_id
+                        }
+                    }
+                    
+                    response = requests.post(
+                        "https://api.twitch.tv/helix/eventsub/subscriptions",
+                        headers=headers,
+                        json=subscription_data
+                    )
+                    
+                    if response.status_code in [200, 202]:
+                        print("Подписка создана")
+                    else:
+                        print(f"Ошибка подписки: {response.status_code}")
+                        print(f"   {response.text}")
+                        return
 
-def on_pubmsg(connection, event):
-    username = event.source.split('!')[0]
-    message = event.arguments[0]
-    tags = {tag['key']: tag['value'] for tag in event.tags if tag['value'] is not None}
-    reward_id = tags.get("custom-reward-id")
-    if reward_id != MY_REWARD_ID:
-        return
-    print(f"[REWARD] {username}: {message}")
-    try:
-        speech_queue.put_nowait(message)
-    except queue.Full:
-        print("озвучка занята")
+                elif msg_type == "notification":
+                    event = msg["payload"]["event"]
+                    subscription_type = msg["payload"]["subscription"]["type"]
+                    
+                    if subscription_type == "channel.channel_points_custom_reward_redemption.add":
+                        user = event.get("user_name", "Unknown")
+                        user_input = event.get("user_input", "")
+                        reward_id = event.get("reward", {}).get("id")
+                        reward_title = event.get("reward", {}).get("title")
+                        
+                        print(f"\nПолучено событие")
+                        print(f"Награда: {reward_title} (ID: {reward_id})")
+                        print(f"Пользователь: {user}")
+                        print(f"Текст: '{user_input}'")
+                        print(f"Ожидаемый ID: {MY_REWARD_ID}")
+                        print(f"Совпадение: {reward_id == MY_REWARD_ID}")
+                        
+                        if reward_id == MY_REWARD_ID:
+                            print(f"\n {user}: {user_input}")
+                            try:
+                                speech_queue.put_nowait(user_input)
+                                print("Добавлено в очередь")
+                            except queue.Full:
+                                print("Очередь полна")
+                        else:
+                            print(f"Пропущено")
 
-def main():
-    try:
-        reactor = irc.client.Reactor()
-        c = reactor.server().connect(
-            "irc.chat.twitch.tv", 6667,
-            USERNAME, password=OAUTH_TOKEN
-        )
-        c.cap('REQ', 'twitch.tv/tags')
-        c.add_global_handler("welcome", on_connect)
-        c.add_global_handler("join", on_join)
-        c.add_global_handler("disconnect", on_disconnect)
-        c.add_global_handler("pubmsg", on_pubmsg)
-        reactor.process_forever()
-    except irc.client.ServerConnectionError as e:
-        print(f"[Ошибка подключения] {e}")
-        time.sleep(5)
-        main()
+                elif msg_type == "session_reconnect":
+                    print("Требуется переподключение")
+                    break
+
+                elif msg_type =="session_keepalive":
+                    continue
+                else:
+                    print(f"Неизвестный тип: {msg_type}")
+            
+            except asyncio.TimeoutError:
+                print("Таймаут")
+                break
+            except websockets.exceptions.ConnectionClosed as e:
+                print(f"Соединение закрыто: {e}")
+                break
+            except Exception as e:
+                print(f"Ошибка: {e}")
+                import traceback
+                traceback.print_exc()
+                break
+
+async def main():
+    while True:
+        try:
+            await listen_eventsub()
+        except Exception as e:
+            print(f"Ошибка: {e}")
+            import traceback
+            traceback.print_exc()
+        print("Переподключение через 10 секунд...")
+        await asyncio.sleep(10)
+
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())
