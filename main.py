@@ -18,6 +18,9 @@ import json
 import websockets
 import asyncio
 import requests
+import functools
+import uuid
+
 
 torch.serialization.add_safe_globals([
     XttsConfig,
@@ -251,6 +254,71 @@ def speech_worker():
 speech_thread = threading.Thread(target=speech_worker, daemon=True)
 speech_thread.start()
 
+#проверка на случай, если после отправки сообщения пользователь получил бан (т.е сообщение потенциально содержит банворды)
+async def is_user_banned(broadcaster_id: str, user_id: str | None = None, user_login: str | None = None) -> bool:
+    loop = asyncio.get_event_loop()
+    headers = {
+        "Authorization": f"Bearer {TWITCH_OAUTH_TOKEN}",
+        "Client-Id": TWITCH_CLIENT_ID,
+    }
+    if not user_id and user_login:
+        url_users = "https://api.twitch.tv/helix/users"
+        params = {"login": user_login}
+        try:
+            resp = await loop.run_in_executor(None, functools.partial(requests.get, url_users, headers=headers, params=params))
+            if resp.status_code == 200:
+                data = resp.json().get("data", [])
+                if data:
+                    user_id = data[0].get("id")
+        except Exception as e:
+            print(f"Ошибка при получении user_id: {e}")
+            return False
+    if not user_id:
+        print("Пропускаем проверку.")
+        return False
+
+    url = "https://api.twitch.tv/helix/moderation/banned"
+    params = {"broadcaster_id": broadcaster_id, "user_id": user_id}
+    try:
+        resp = await loop.run_in_executor(None, functools.partial(requests.get, url, headers=headers, params=params))
+        if resp.status_code == 200:
+            data = resp.json().get("data", [])
+            return len(data) > 0
+        else:
+            print(f"Ошибка проверки банов: {resp.status_code} {resp.text}")
+            return False
+    except Exception as e:
+        print(f"Ошибка при запросе банов: {e}")
+        return False
+
+# проверка на случай, если сообщение задержано AutoMod
+async def is_message_permitted_by_automod(broadcaster_id: str, msg_text: str, msg_id: str | None = None) -> bool:
+    loop = asyncio.get_event_loop()
+    if not msg_id:
+        msg_id = uuid.uuid4().hex
+
+    url = "https://api.twitch.tv/helix/moderation/enforcements/status"
+    headers = {
+        "Authorization": f"Bearer {TWITCH_OAUTH_TOKEN}",
+        "Client-Id": TWITCH_CLIENT_ID,
+        "Content-Type": "application/json"
+    }
+    params = {"broadcaster_id": broadcaster_id}
+    body = {"data": [{"msg_id": msg_id, "msg_text": msg_text}]}
+    try:
+        resp = await loop.run_in_executor(None, functools.partial(requests.post, url, headers=headers, params=params, json=body))
+        if resp.status_code == 200:
+            data = resp.json().get("data", [])
+            if data and isinstance(data, list):
+                return bool(data[0].get("is_permitted", True))
+            return True
+        else:
+            print(f"AutoMod check error: {resp.status_code} {resp.text}")
+            return True
+    except Exception as e:
+        print(f"Ошибка AutoMod: {e}")
+        return True
+
 #Twitch EventSub
 async def listen_eventsub():
     uri = "wss://eventsub.wss.twitch.tv/ws"
@@ -317,16 +385,29 @@ async def listen_eventsub():
                         print(f"Текст: '{user_input}'")
                         print(f"Ожидаемый ID: {MY_REWARD_ID}")
                         print(f"Совпадение: {reward_id == MY_REWARD_ID}")
-                        
+
                         if reward_id == MY_REWARD_ID:
                             print(f"\n {user}: {user_input}")
                             try:
-                                speech_queue.put_nowait(user_input)
-                                print("Добавлено в очередь")
-                            except queue.Full:
-                                print("Очередь полна")
-                        else:
-                            print(f"Пропущено")
+                                await asyncio.sleep(1)
+                                user_id = event.get("user_id")
+                                banned = await is_user_banned(CHANNEL_ID, user_id=user_id, user_login=user)
+                                if banned:
+                                    print(
+                                        f"Пользователь {user} (id={user_id}) находится в бане — сообщение не озвучивается.")
+                                    continue
+                                automod_allowed = await is_message_permitted_by_automod(CHANNEL_ID, user_input)
+                                if not automod_allowed:
+                                    print(f"AutoMod удержит сообщение '{user_input}' — не озвучивается.")
+                                    continue
+                                try:
+                                    speech_queue.put_nowait(user_input)
+                                    print("Добавлено в очередь")
+                                except queue.Full:
+                                    print("Очередь полна")
+                            except Exception as e:
+                                print(f"Ошибка при обработке события награды: {e}")
+
 
                 elif msg_type == "session_reconnect":
                     print("Требуется переподключение")
