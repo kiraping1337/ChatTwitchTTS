@@ -1,4 +1,4 @@
-# TwitchChatTTS
+# ChatTwitchTTS
 
 Бот для озвучивания сообщений из чата Twitch за баллы канала с использованием OmniVoice
 
