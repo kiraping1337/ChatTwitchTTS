@@ -34,7 +34,11 @@ refs = {"refs_wavs/arthas_dataset.wav":"refs_texts/arthas_text.txt",
         "refs_wavs/ork_dataset.wav": "refs_texts/ork_text.txt",
         "refs_wavs/pudge_dataset.wav": "refs_texts/pudge_text.txt",
         "refs_wavs/spongebob_dataset.wav": "refs_texts/spongebob_text.txt",
-        "refs_wavs/valakas_dataset.wav": "refs_texts/valakas_text.txt"
+        "refs_wavs/valakas_dataset.wav": "refs_texts/valakas_text.txt",
+        "refs_wavs/vasap_maboi_dataset_1.wav": "refs_texts/vasap_maboi_text_1.txt",
+        "refs_wavs/vasap_maboi_dataset_2.wav": "refs_texts/vasap_maboi_text_2.txt",
+        "refs_wavs/vasap_maboi_dataset_3.wav": "refs_texts/vasap_maboi_text_3.txt",
+        "refs_wavs/vasap_maboi_dataset_4.wav": "refs_texts/vasap_maboi_text_4.txt",
         }
 
 #загрузка модели и голосов
