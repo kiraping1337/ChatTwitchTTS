@@ -1,0 +1,6 @@
+{
+  "token": "your_oauth_token",
+  "client_id": "your_client_id",
+  "broadcaster_id": "your_broadcaster_id",
+  "reward_id": "your_reward_id"
+}

@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "twitch-chat-tts"
+version = "0.2.0"
+description = "Twitch Chat TTS Bot – озвучивание чата через OmniVoice"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+authors = [{ name = "kiraping1337" }]
+dependencies = [
+    "omnivoice",
+    "sounddevice",
+    "websockets",
+    "requests",
+    "pyyaml",
+    "typer",
+]
+
+[project.optional-dependencies]
+dev = ["ruff", "pytest"]
+
+[project.scripts]
+twitch-tts = "twitch_chat_tts.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["twitch_chat_tts*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]

@@ -1,0 +1,22 @@
+#параметры TTS (OmniVoice)
+tts:
+  position_temperature: 4.0 # стабильность vs естественность
+  num_step: 64 # качество vs скорость
+  sample_rate: 24000
+
+#пути к голосовым датасетам
+paths:
+  refs_wavs_dir: refs_wavs
+  refs_texts_dir: refs_texts
+
+#размер очереди (0-без ограничений)
+queue_maxsize: 0
+
+#задержка перед переподключением к EventSub (секунды)
+reconnect_delay: 10.0
+
+#уровень логов: DEBUG, INFO, WARNING, ERROR
+log_level: INFO
+
+#раскомментируйте для записи логов в файл:
+# log_file: logs/bot.log
