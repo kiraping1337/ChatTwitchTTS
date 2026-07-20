@@ -7,6 +7,7 @@ login.json
 venv/
 ENV/
 env/
+.env/
 
 # Python
 __pycache__/

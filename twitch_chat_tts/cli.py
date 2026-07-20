@@ -36,13 +36,17 @@ def run(
 ) -> None:
     
     config = _init(config_path, login_path)
-    voices = discover_voices(config.paths.refs_wavs_dir, config.paths.refs_texts_dir)
+    voices = discover_voices(
+        config.paths.refs_wavs_dir,
+        config.paths.refs_texts_dir,
+        config.paths.refs_prompts_dir,
+    )
 
     if not voices:
         typer.echo("Ошибка: не найдено ни одного голоса. Проверьте refs_wavs/ и refs_texts/.", err=True)
         raise typer.Exit(1)
 
-    engine = TTSEngine(config.tts, voices)
+    engine = TTSEngine(config.tts, voices, config.paths)
     speech_queue = SpeechQueue(engine, maxsize=config.queue_maxsize)
 
     typer.echo("Бот запущен. Ctrl+C для остановки.")
@@ -84,7 +88,11 @@ def doctor(
 
     try:
         config = load_config(login_path=login_path)
-        voices = discover_voices(config.paths.refs_wavs_dir, config.paths.refs_texts_dir)
+        voices = discover_voices(
+            config.paths.refs_wavs_dir,
+            config.paths.refs_texts_dir,
+            config.paths.refs_prompts_dir,
+        )
         typer.echo(f"Голоса:     {len(voices)}")
         typer.echo(f"login.json: OK")
     except FileNotFoundError as e:
@@ -135,17 +143,22 @@ def list_voices(
     config_path: Path = typer.Option(Path("config.yaml"), "--config", "-c"),
 ) -> None:
     config = load_config(config_path=config_path)
-    voices = discover_voices(config.paths.refs_wavs_dir, config.paths.refs_texts_dir)
+    voices = discover_voices(
+        config.paths.refs_wavs_dir,
+        config.paths.refs_texts_dir,
+        config.paths.refs_prompts_dir,
+    )
 
     if not voices:
         typer.echo("Голоса не найдены.")
         raise typer.Exit(1)
 
     typer.echo(f"Найдено голосов: {len(voices)}\n")
-    for wav, text in voices.items():
-        typer.echo(f"  {Path(wav).stem}")
-        typer.echo(f"    wav:  {wav}")
-        typer.echo(f"    text: {text}")
+    for name, entry in voices.items():
+        typer.echo(f"  {name}")
+        typer.echo(f"    wav:    {entry.get('wav') or '—'}")
+        typer.echo(f"    text:   {entry.get('text') or '—'}")
+        typer.echo(f"    prompt: {entry.get('prompt') or '(будет создан)'}")
 
 
 #протестировать синтез речи без подключения к Twitch
@@ -157,13 +170,17 @@ def test(
     login_path: Path = typer.Option(Path("login.json"), "--login", "-l"),
 ) -> None:
     config = _init(config_path, login_path)
-    voices = discover_voices(config.paths.refs_wavs_dir, config.paths.refs_texts_dir)
+    voices = discover_voices(
+        config.paths.refs_wavs_dir,
+        config.paths.refs_texts_dir,
+        config.paths.refs_prompts_dir,
+    )
 
     if not voices:
         typer.echo("Ошибка: голоса не найдены.", err=True)
         raise typer.Exit(1)
 
-    engine = TTSEngine(config.tts, voices)
+    engine = TTSEngine(config.tts, voices, config.paths)
     engine.synthesize(text, voice_name=voice)
     typer.echo("Готово.")
 

@@ -8,6 +8,7 @@ tts:
 paths:
   refs_wavs_dir: refs_wavs
   refs_texts_dir: refs_texts
+  refs_prompts_dir: refs_prompts # кэш склонированных промптов (.pt), создаётся автоматически
 
 #размер очереди (0-без ограничений)
 queue_maxsize: 0

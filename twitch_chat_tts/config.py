@@ -30,6 +30,7 @@ class TTSConfig:
 class PathsConfig:
     refs_wavs_dir: Path = Path("refs_wavs")
     refs_texts_dir: Path = Path("refs_texts")
+    refs_prompts_dir: Path = Path("refs_prompts")
 
 
 @dataclass
@@ -87,6 +88,7 @@ def load_config(
         paths=PathsConfig(
             refs_wavs_dir=Path(paths_raw.get("refs_wavs_dir", "refs_wavs")),
             refs_texts_dir=Path(paths_raw.get("refs_texts_dir", "refs_texts")),
+            refs_prompts_dir=Path(paths_raw.get("refs_prompts_dir", "refs_prompts")),
         ),
         queue_maxsize=raw.get("queue_maxsize", 0),
         reconnect_delay=raw.get("reconnect_delay", 10.0),
