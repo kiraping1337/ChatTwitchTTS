@@ -75,7 +75,8 @@ async def _handle_reward_event(config: AppConfig, event: dict, speech_queue: Spe
         logger.warning("AutoMod заблокирует '%s' — пропуск", user_input)
         return
 
-    speech_queue.enqueue(user_input)
+    text, voice_name = SpeechQueue.parse_voice(user_input)
+    speech_queue.enqueue(text, voice_name=voice_name)
 
 
 async def listen_eventsub(config: AppConfig, speech_queue: SpeechQueue) -> None:
