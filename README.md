@@ -79,25 +79,49 @@ twitch-tts doctor
 
 ## Настройка
 
-### 1. Создайте файл `login.json`
+### 1. Автоматическая настройка (рекомендуется)
 
-Скопируйте шаблон и заполните данные:
+При первом запуске бота (`twitch-tts run`) будет предложено выполнить автоматическую настройку:
 
 ```bash
-copy login.example.json login.json   # Windows
-cp login.example.json login.json     # Linux/macOS
+twitch-tts setup
 ```
 
-```json
-{
-  "token": "ваш oauth токен",
-  "client_id": "ваш client id",
-  "broadcaster_id": "id пользователя",
-  "reward_id": "id награды канала"
-}
+Команда автоматически:
+
+- Запросит у вас OAuth токен
+- Проверит валидность токена
+- Получит client_id и broadcaster_id через Twitch API
+- Покажет список наград канала и предложит выбрать нужную
+- Сохранит конфигурацию в файл `twitch_config.env`
+
+### 1.1. Ручная настройка через переменные окружения
+
+Если вы хотите настроить вручную, создайте файл `twitch_config.env` в корне проекта со следующим содержимым:
+
+```env
+TWITCH_TOKEN=ваш_oauth_token
+TWITCH_CLIENT_ID=ваш_client_id
+TWITCH_BROADCASTER_ID=id_пользователя
+TWITCH_REWARD_ID=id_награды_канала
 ```
 
-Также можно задать через переменные окружения: `TWITCH_TOKEN`, `TWITCH_CLIENT_ID`, `TWITCH_BROADCASTER_ID`, `TWITCH_REWARD_ID`.
+#### Как получить OAuth токен:
+
+- **Для production (рекомендуется)**:
+  - Создайте приложение на https://dev.twitch.tv/console/apps
+  - Получите токен через API Twitch с scope `channel:read:redemptions`
+  - **Важно**: токен указывается БЕЗ префиксов `oauth:` или `Bearer`
+
+- **Для разработки/тестирования**:
+  - Можно использовать https://twitchtokengenerator.com/ (быстрый способ для прототипирования)
+  - **Внимание**: этот способ не рекомендуется для production использования
+
+#### Остальные параметры:
+
+- **client_id** — ID клиента (получается автоматически из токена или при создании приложения на https://dev.twitch.tv/console/apps)
+- **broadcaster_id** — ID пользователя (можно узнать через команду `twitch-tts check-token` или Twitch API)
+- **reward_id** — ID награды канала (список можно получить через `twitch-tts check-token` или Twitch API)
 
 ### 2. Создайте `config.yaml` (опционально)
 
@@ -107,19 +131,6 @@ cp config.example.yaml config.yaml     # Linux/macOS
 ```
 
 Здесь настраиваются параметры TTS, размер очереди, уровень логов и пути к голосам.
-
-#### Как получить данные:
-
-- **token** — OAuth токен. Получить можно несколькими способами:
-  - Простой способ: https://twitchtokengenerator.com/ (выберите "Bot Chat Token" и авторизуйтесь)
-  - Официальный способ: создайте приложение на https://dev.twitch.tv/console/apps и получите токен через OAuth flow
-  - **Важно:** token в файле указывается БЕЗ префиксов `oauth:` или `Bearer`
-- **client_id** — ID клиента. Получается аналогично OAuth токену через https://twitchtokengenerator.com/ или через запрос к API
-- **broadcaster_id** — ID пользователя. Получается через запрос к API либо через команду **twitch-tts check-token** в данном репозитории. Для получения необходим OAuth token и client id
-- **reward_id** — ID награды канала. Как получить:
-  - Создайте награду канала в панели стримера (Creator Dashboard → Community → Channel Points → Manage Rewards & Challenges)
-  - Активируйте эту награду в чате
-  - Используйте команду **twitch-tts check-token** в данном репозитории или запросите ID через Twitch API
 
 ### 3. Добавление своих голосов
 
@@ -171,6 +182,7 @@ cp config.example.yaml config.yaml     # Linux/macOS
 
 ```bash
 twitch-tts run              # запустить бота
+twitch-tts setup            # выполнить автоматическую настройку
 twitch-tts doctor           # проверить Python, CUDA, голоса
 twitch-tts check-token      # проверить токен и показать награды
 twitch-tts list-voices      # список доступных голосов
@@ -212,9 +224,9 @@ python main.py              # обратная совместимость
 
 ### Бот не подключается к Twitch
 
-- Проверьте правильность введенных данных в `login.json`
-- Убедитесь, что токен действителен (они могут истекать). Для проверки используйте скрипт test_token.py
-- Проверьте, что в `token` НЕ указан префикс `oauth:` или `Bearer`
+- Убедитесь, что файл `twitch_config.env` создан и содержит корректные данные
+- Проверьте, что токен действителен
+- Убедитесь, что в `token` НЕ указан префикс `oauth:` или `Bearer`
 - Попробуйте сгенерировать новый токен
 
 ### Сообщения не озвучиваются
@@ -271,7 +283,7 @@ twitch_chat_tts/
 ├── refs_texts/         # Папка с расшифровками новых голосов
 ├── refs_wavs/          # Папка с образцами голоса новых голосов
 ├── cli.py              # CLI-команды
-├── config.py           # загрузка login.json и config.yaml
+├── config.py           # загрузка twitch_config.env и config.yaml
 ├── queue_worker.py     # очередь озвучки
 ├── tts/
 │   ├── engine.py       # OmniVoice
