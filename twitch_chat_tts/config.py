@@ -1,14 +1,14 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
-import json
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Optional
 
 import yaml
 
 DEFAULT_CONFIG_PATH = Path("config.yaml")
-DEFAULT_LOGIN_PATH = Path("login.json")
+DEFAULT_LOGIN_PATH = Path("twitch_config.env")
 
 
 @dataclass
@@ -44,20 +44,45 @@ class AppConfig:
     log_file: Path | None = None
 
 
-def _load_login(path: Path) -> TwitchConfig:
-    if not path.exists():
-        raise FileNotFoundError(
-            f"Файл {path} не найден. Скопируйте login.example.json → login.json и заполните данные."
+def _load_env_file(path: Path) -> None:
+    if path.exists():
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    key, value = line.split("=", 1)
+                    os.environ.setdefault(key.strip(), value.strip())
+
+
+def _load_env_login(path: Path) -> TwitchConfig:
+    _load_env_file(path)
+    
+    token = os.environ.get("TWITCH_TOKEN")
+    client_id = os.environ.get("TWITCH_CLIENT_ID")
+    broadcaster_id = os.environ.get("TWITCH_BROADCASTER_ID")
+    reward_id = os.environ.get("TWITCH_REWARD_ID")
+
+    missing = []
+    if not token:
+        missing.append("TWITCH_TOKEN")
+    if not client_id:
+        missing.append("TWITCH_CLIENT_ID")
+    if not broadcaster_id:
+        missing.append("TWITCH_BROADCASTER_ID")
+    if not reward_id:
+        missing.append("TWITCH_REWARD_ID")
+
+    if missing:
+        raise ValueError(
+            f"Отсутствуют переменные окружения: {", ".join(missing)}. "
+            f"Выполните команду `twitch-tts setup` для настройки."
         )
 
-    with open(path, encoding="utf-8") as f:
-        data = json.load(f)
-
     return TwitchConfig(
-        token=os.environ.get("TWITCH_TOKEN", data["token"]),
-        client_id=os.environ.get("TWITCH_CLIENT_ID", data["client_id"]),
-        broadcaster_id=os.environ.get("TWITCH_BROADCASTER_ID", data["broadcaster_id"]),
-        reward_id=os.environ.get("TWITCH_REWARD_ID", data["reward_id"]),
+        token=token,
+        client_id=client_id,
+        broadcaster_id=broadcaster_id,
+        reward_id=reward_id,
     )
 
 
@@ -72,7 +97,7 @@ def load_config(
     login_path: Path = DEFAULT_LOGIN_PATH,
     config_path: Path = DEFAULT_CONFIG_PATH,
 ) -> AppConfig:
-    twitch = _load_login(login_path)
+    twitch = _load_env_login(login_path)
     raw = _load_yaml_config(config_path)
 
     tts_raw = raw.get("tts", {})
@@ -95,3 +120,19 @@ def load_config(
         log_level=raw.get("log_level", "INFO"),
         log_file=Path(raw["log_file"]) if raw.get("log_file") else None,
     )
+
+
+def save_env_config(
+    token: str,
+    client_id: str,
+    broadcaster_id: str,
+    reward_id: str,
+    path: Path = DEFAULT_LOGIN_PATH,
+) -> None:
+    env_content = f"""TWITCH_TOKEN={token}
+TWITCH_CLIENT_ID={client_id}
+TWITCH_BROADCASTER_ID={broadcaster_id}
+TWITCH_REWARD_ID={reward_id}
+"""
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(env_content)
